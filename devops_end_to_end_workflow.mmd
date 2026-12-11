@@ -1,0 +1,49 @@
+flowchart LR
+    subgraph LOCAL["1. LOCAL LAPTOP"]
+        direction TB
+        L1["<b>1. Write Code & AI</b><br/>VSCodium + Antigravity<br/>Git + OpenSSH"]
+        L2["<b>2. Test Container</b><br/>Rancher Desktop<br/>DBeaver + Hoppscotch"]
+        L1 --> L2
+    end
+
+    subgraph GITHUB["2. GITHUB (CI + BUILD)"]
+        direction TB
+        G1["<b>3. Push & PR</b><br/>dev = Test<br/>main = Prod"]
+        G2["<b>4. Job 1: Test & Scan</b><br/>pytest + Ruff + Trivy"]
+        G3["<b>5. Job 2: Build & Push</b><br/>Build Docker Image<br/>Push to GHCR (ghcr.io)"]
+        G1 --> G2 --> G3
+    end
+
+    subgraph CLOUD["3. ORACLE CLOUD (DEPLOY)"]
+        direction TB
+        C1["<b>6. Provision VM</b><br/>OpenTofu (tofu apply)<br/>Ubuntu + Docker"]
+        C2["<b>7. Job 3: TEST Deploy</b><br/>docker pull (Port 8000)<br/>Verify /health"]
+        C3{"<b>8. Prod Gate</b><br/>Manual Approval<br/>in GitHub"}
+        C4["<b>9. Job 4: PROD Deploy</b><br/>Same GHCR Image<br/>Port 80/443"]
+        C1 --> C2 --> C3 -->|Approved| C4
+    end
+
+    subgraph OPS["4. MONITOR & ARTIFACTS"]
+        direction TB
+        O1["<b>10. Live Logs & Alerts</b><br/>Dozzle + Uptime Kuma"]
+        O2["<b>11. Rollback Store</b><br/>GHCR (Prev Image Tag)<br/>R00x.sql + pg_dump"]
+        O1 --> O2
+    end
+
+    L2 -->|git push| G1
+    G3 -->|Image Ready in GHCR| C1
+    C3 -.->|Failed: Fix Bug| L1
+    C4 --> O1
+    O2 -.->|Pull Prev Tag| C4
+
+    classDef local fill:#EFF6FF,stroke:#2563EB,stroke-width:2px,color:#0F172A;
+    classDef github fill:#F5F3FF,stroke:#7C3AED,stroke-width:2px,color:#0F172A;
+    classDef cloud fill:#F0FDFA,stroke:#0D9488,stroke-width:2px,color:#0F172A;
+    classDef ops fill:#ECFDF5,stroke:#059669,stroke-width:2px,color:#0F172A;
+    classDef warn fill:#FFF1F2,stroke:#E11D48,stroke-width:2px,color:#0F172A;
+
+    class L1,L2 local;
+    class G1,G2,G3 github;
+    class C1,C2,C3,C4 cloud;
+    class O1 ops;
+    class O2 warn;
