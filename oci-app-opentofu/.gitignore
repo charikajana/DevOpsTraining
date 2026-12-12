@@ -1,0 +1,5 @@
+# OpenTofu / Terraform state & secret variable files
+**/.terraform/
+**/*.tfstate
+**/*.tfstate.*
+**/terraform.tfvars
