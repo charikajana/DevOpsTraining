@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login Successful — Sample Spring Boot App</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #0f172a;
+            color: #0f172a;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+        .card {
+            background: #ffffff;
+            padding: 2rem 2.25rem;
+            border-radius: 12px;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+            width: 100%;
+            max-width: 420px;
+            text-align: center;
+        }
+        .badge {
+            display: inline-block;
+            background: #ecfdf5;
+            color: #059669;
+            border: 1px solid #a7f3d0;
+            padding: 0.35rem 0.85rem;
+            border-radius: 999px;
+            font-weight: 700;
+            font-size: 0.85rem;
+            margin-bottom: 1rem;
+        }
+        h1 {
+            margin: 0 0 0.5rem;
+            font-size: 1.6rem;
+        }
+        p {
+            color: #475569;
+            margin-bottom: 1.5rem;
+        }
+        .links a {
+            display: inline-block;
+            margin: 0.25rem;
+            padding: 0.6rem 1.1rem;
+            border-radius: 8px;
+            text-decoration: none;
+            font-weight: 600;
+            font-size: 0.9rem;
+        }
+        .btn-primary {
+            background: #2563eb;
+            color: #ffffff;
+        }
+        .btn-secondary {
+            background: #f1f5f9;
+            color: #0f172a;
+        }
+    </style>
+</head>
+<body>
+<div class="card">
+    <div class="badge">LOGIN SUCCESSFUL</div>
+    <h1>Welcome, <span th:text="${username}">admin</span>!</h1>
+    <p>You have successfully logged in to the Spring Boot WAR application running on Apache Tomcat.</p>
+    <div class="links">
+        <a href="/api/health" class="btn-primary">Check API Health</a>
+        <a href="/login" class="btn-secondary">Back to Login</a>
+    </div>
+</div>
+</body>
+</html>
