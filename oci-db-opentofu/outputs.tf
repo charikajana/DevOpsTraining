@@ -17,3 +17,8 @@ output "spring_datasource_url" {
   description = "JDBC URL for your Spring Boot App VM"
   value       = "jdbc:postgresql://${oci_core_instance.db_vm.public_ip}:5432/${var.db_name}"
 }
+
+output "uptime_kuma_url" {
+  description = "Uptime Kuma monitoring UI URL"
+  value       = "http://${oci_core_instance.db_vm.public_ip}:3001"
+}

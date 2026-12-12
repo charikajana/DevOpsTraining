@@ -37,7 +37,7 @@ resource "oci_core_default_route_table" "app_rt" {
   }
 }
 
-# 4. Firewall (Security List): Open Ports 22 (SSH), 80 (HTTP), 443 (HTTPS), 8000 (Test), 8080 (Prod)
+# 4. Firewall (Security List): Open Ports 22 (SSH), 80, 443, 3001 (Uptime Kuma), 8000 (Test), 8080 (Prod), 9999 (Dozzle)
 resource "oci_core_default_security_list" "app_sl" {
   manage_default_resource_id = oci_core_vcn.app_vcn.default_security_list_id
 
@@ -47,7 +47,7 @@ resource "oci_core_default_security_list" "app_sl" {
   }
 
   dynamic "ingress_security_rules" {
-    for_each = [22, 80, 443, 8000, 8080]
+    for_each = [22, 80, 443, 3001, 8000, 8080, 9999]
     content {
       protocol = "6" # TCP
       source   = "0.0.0.0/0"
@@ -103,11 +103,20 @@ resource "oci_core_instance" "app_vm" {
       #!/bin/bash
       set -e
 
-      # 1. Open app ports in Ubuntu iptables (above default REJECT rules)
-      iptables -I INPUT 1 -p tcp -m multiport --dports 80,443,8000,8080 -j ACCEPT
+      # 1. Add 2 GB swap so 1 GB E2.1.Micro handles Test + Prod + Monitoring smoothly
+      if [ ! -f /swapfile ]; then
+        fallocate -l 2G /swapfile
+        chmod 600 /swapfile
+        mkswap /swapfile
+        swapon /swapfile
+        echo '/swapfile none swap sw 0 0' >> /etc/fstab
+      fi
+
+      # 2. Open app & monitoring ports in Ubuntu iptables (above default REJECT rules)
+      iptables -I INPUT 1 -p tcp -m multiport --dports 80,443,3001,8000,8080,9999 -j ACCEPT
       netfilter-persistent save || true
 
-      # 2. Install Docker Engine & Docker Compose v2 plugin
+      # 3. Install Docker Engine & Docker Compose v2 plugin
       export DEBIAN_FRONTEND=noninteractive
       apt-get update -y
       apt-get install -y ca-certificates curl gnupg

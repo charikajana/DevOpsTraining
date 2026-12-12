@@ -1,13 +1,6 @@
+# Runs on VM 2 (DB & External Monitoring VM)
+# Dozzle runs alongside Nginx & WebApp-1/2 on VM 1 (/logs/)
 services:
-  dozzle:
-    image: amir20/dozzle:latest
-    container_name: dozzle
-    restart: unless-stopped
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-    ports:
-      - "9999:8080"
-
   uptime-kuma:
     image: louislam/uptime-kuma:1
     container_name: uptime-kuma

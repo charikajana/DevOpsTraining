@@ -37,7 +37,7 @@ resource "oci_core_default_route_table" "db_rt" {
   }
 }
 
-# 4. Firewall (Security List): Open Port 22 (SSH) and Port 5432 (PostgreSQL)
+# 4. Firewall (Security List): Open Port 22 (SSH), Port 3001 (Uptime Kuma), and Port 5432 (PostgreSQL)
 resource "oci_core_default_security_list" "db_sl" {
   manage_default_resource_id = oci_core_vcn.db_vcn.default_security_list_id
 
@@ -53,6 +53,16 @@ resource "oci_core_default_security_list" "db_sl" {
     tcp_options {
       min = 22
       max = 22
+    }
+  }
+
+  # Uptime Kuma (External Monitoring UI)
+  ingress_security_rules {
+    protocol = "6" # TCP
+    source   = "0.0.0.0/0"
+    tcp_options {
+      min = 3001
+      max = 3001
     }
   }
 
@@ -111,16 +121,25 @@ resource "oci_core_instance" "db_vm" {
       #!/bin/bash
       set -e
 
-      # 1. Open port 5432 in Ubuntu iptables (insert at line 1 above default REJECT rules)
-      iptables -I INPUT 1 -p tcp --dport 5432 -j ACCEPT
+      # 1. Add 2 GB swap so 1 GB E2.1.Micro handles PostgreSQL + Uptime Kuma smoothly
+      if [ ! -f /swapfile ]; then
+        fallocate -l 2G /swapfile
+        chmod 600 /swapfile
+        mkswap /swapfile
+        swapon /swapfile
+        echo '/swapfile none swap sw 0 0' >> /etc/fstab
+      fi
+
+      # 2. Open ports 3001 (Uptime Kuma) and 5432 (PostgreSQL) in Ubuntu iptables
+      iptables -I INPUT 1 -p tcp -m multiport --dports 3001,5432 -j ACCEPT
       netfilter-persistent save || true
 
-      # 2. Install PostgreSQL, tzdata-legacy (for Windows Asia/Calcutta), and utilities
+      # 3. Install PostgreSQL, tzdata-legacy (for Windows Asia/Calcutta), and utilities
       export DEBIAN_FRONTEND=noninteractive
       apt-get update -y
-      apt-get install -y postgresql postgresql-contrib tzdata-legacy curl
+      apt-get install -y postgresql postgresql-contrib tzdata-legacy ca-certificates curl gnupg
 
-      # 3. Configure PostgreSQL to accept remote connections
+      # 4. Configure PostgreSQL to accept remote connections
       PG_VER=$(ls /etc/postgresql | sort -V | tail -n 1)
       PG_CONF="/etc/postgresql/$${PG_VER}/main/postgresql.conf"
       PG_HBA="/etc/postgresql/$${PG_VER}/main/pg_hba.conf"
@@ -131,10 +150,38 @@ resource "oci_core_instance" "db_vm" {
       systemctl enable postgresql
       systemctl restart postgresql
 
-      # 4. Create application database and user
+      # 5. Create application database and user
       sudo -u postgres psql -c "CREATE USER ${var.db_user} WITH PASSWORD '${var.db_password}';" || true
       sudo -u postgres psql -c "CREATE DATABASE ${var.db_name} OWNER ${var.db_user};" || true
       sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE ${var.db_name} TO ${var.db_user};"
+
+      # 6. Install Docker & start Uptime Kuma on port 3001
+      install -m 0755 -d /etc/apt/keyrings
+      curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+      chmod a+r /etc/apt/keyrings/docker.gpg
+      echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" > /etc/apt/sources.list.d/docker.list
+      apt-get update -y
+      apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+      usermod -aG docker ubuntu
+      systemctl enable docker
+      systemctl start docker
+
+      mkdir -p /opt/uptime-kuma
+      cat <<'COMPOSE' > /opt/uptime-kuma/docker-compose.yml
+      services:
+        uptime-kuma:
+          image: louislam/uptime-kuma:1
+          container_name: uptime-kuma
+          restart: unless-stopped
+          volumes:
+            - uptime-kuma-data:/app/data
+          ports:
+            - "3001:3001"
+      volumes:
+        uptime-kuma-data:
+      COMPOSE
+
+      docker compose -f /opt/uptime-kuma/docker-compose.yml up -d
     EOF
     )
   }
