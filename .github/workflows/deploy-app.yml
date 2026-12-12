@@ -1,0 +1,104 @@
+name: Deploy Spring Boot WAR Container
+
+on:
+  workflow_run:
+    workflows: ["Build & Store Spring Boot WAR"]
+    types: [completed]
+    branches: [main, dev]
+  workflow_dispatch:
+    inputs:
+      target_env:
+        description: "Target environment to deploy"
+        required: true
+        default: "test"
+        type: choice
+        options:
+          - test
+          - prod
+      image_tag:
+        description: "GHCR image tag to deploy (use commit SHA or version tag for rollback)"
+        required: true
+        default: "latest"
+        type: string
+
+jobs:
+  deploy-test:
+    name: Deploy to TEST (Port 8000)
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.target_env == 'test')
+    environment: test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Copy docker-compose.prod.yml to VM
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VM_HOST }}
+          username: ${{ secrets.VM_USER }}
+          key: ${{ secrets.VM_SSH_KEY }}
+          source: "sample-springboot-app/docker-compose.prod.yml"
+          target: "~/springboot-test"
+          strip_components: 1
+
+      - name: Pull image & start TEST container via SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VM_HOST }}
+          username: ${{ secrets.VM_USER }}
+          key: ${{ secrets.VM_SSH_KEY }}
+          script: |
+            cd ~/springboot-test
+            echo "${{ secrets.GHCR_TOKEN || github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+            export IMAGE_TAG="${{ github.event.inputs.image_tag || github.event.workflow_run.head_sha || 'latest' }}"
+            export APP_PORT=8000
+            docker compose -f docker-compose.prod.yml pull
+            docker compose -f docker-compose.prod.yml up -d
+            sleep 10
+            curl -fsS http://localhost:8000/api/health
+
+  deploy-prod:
+    name: Deploy to PROD (Port 8080)
+    needs: deploy-test
+    if: >-
+      needs.deploy-test.result != 'failure' &&
+      needs.deploy-test.result != 'cancelled' &&
+      (
+        (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') ||
+        (github.event_name == 'workflow_dispatch' && github.event.inputs.target_env == 'prod')
+      )
+    environment: production
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Copy docker-compose.prod.yml to VM
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VM_HOST }}
+          username: ${{ secrets.VM_USER }}
+          key: ${{ secrets.VM_SSH_KEY }}
+          source: "sample-springboot-app/docker-compose.prod.yml"
+          target: "~/springboot-prod"
+          strip_components: 1
+
+      - name: Pull image & start PROD container via SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VM_HOST }}
+          username: ${{ secrets.VM_USER }}
+          key: ${{ secrets.VM_SSH_KEY }}
+          script: |
+            cd ~/springboot-prod
+            echo "${{ secrets.GHCR_TOKEN || github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+            export IMAGE_TAG="${{ github.event.inputs.image_tag || github.event.workflow_run.head_sha || 'latest' }}"
+            export APP_PORT=8080
+            docker compose -f docker-compose.prod.yml pull
+            docker compose -f docker-compose.prod.yml up -d
+            sleep 10
+            curl -fsS http://localhost:8080/api/health
